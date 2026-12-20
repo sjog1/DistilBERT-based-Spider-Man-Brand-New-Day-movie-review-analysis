@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Hugging Face / generated data
+/data/
+/models/
+
+# Environment and editor files
+.env
+.vscode/

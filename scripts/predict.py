@@ -2,30 +2,29 @@ from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import torch
 import torch.nn.functional as F
 
+MODEL_PATH = "./models/spiderman_sentiment"
+
 # Load tokenizer and model
-tokenizer = AutoTokenizer.from_pretrained("./models/spiderman_sentiment")
-model = AutoModelForSequenceClassification.from_pretrained("./models/spiderman_sentiment")
+tokenizer = AutoTokenizer.from_pretrained(MODEL_PATH)
+model = AutoModelForSequenceClassification.from_pretrained(MODEL_PATH)
+model.eval()
+
 
 def predict(text):
-    # Encode input
-    inputs = tokenizer(text, return_tensors="pt")
-    outputs = model(**inputs)
+    inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=256)
 
-    # Get probabilities with softmax
+    with torch.no_grad():
+        outputs = model(**inputs)
+
     probs = F.softmax(outputs.logits, dim=-1)
-
-    # Predicted class index
     prediction = torch.argmax(probs, dim=1).item()
-
-    # Confidence score for that class
     confidence = probs[0][prediction].item() * 100
 
-    # Map index to label
-    label = ["Negative", "Neutral", "Positive"][prediction]
-
+    id2label = model.config.id2label
+    label = id2label.get(prediction, id2label.get(str(prediction), "Unknown"))
     return f"{label} ({confidence:.2f}% confidence)"
 
-# Test inputs
+
 print("Input: Spider-Man: Brand New Day was amazing and thrilling and full of heart.")
 print("Prediction:", predict("Spider-Man: Brand New Day was amazing and thrilling and full of heart."), "\n")
 

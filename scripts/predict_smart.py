@@ -26,28 +26,36 @@ NEUTRAL_KEYWORDS = [
 ]
 
 def keyword_based_sentiment(text):
-    """Rule-based sentiment detection using keywords with confidence scoring"""
+    """Rule-based sentiment detection with explicit neutral and negation handling."""
     text_lower = text.lower()
-    
+
+    neutral_phrases = (
+        "not bad", "not great", "not amazing", "not terrible",
+        "okay", "fine", "mixed", "decent", "average", "alright",
+        "so-so", "passable", "mid", "in-between", "fair", "balanced",
+    )
+    if any(phrase in text_lower for phrase in neutral_phrases):
+        confidence = 100.0
+        return 1, confidence
+
     positive_count = sum(1 for word in POSITIVE_KEYWORDS if word in text_lower)
-    negative_count = sum(1 for word in NEGATIVE_KEYWORDS if word in text_lower)
-    neutral_count = sum(1 for word in NEUTRAL_KEYWORDS if word in text_lower)
-    
-    total = positive_count + negative_count + neutral_count
+    negative_count = sum(
+        1 for word in NEGATIVE_KEYWORDS
+        if word in text_lower and not (word == "bad" and "not bad" in text_lower)
+    )
+
+    total = positive_count + negative_count
     if total == 0:
-        return None, 0  # No clear sentiment
-    
-    # Calculate confidence based on keyword strength and dominance
-    if positive_count > negative_count and positive_count > neutral_count:
-        # Confidence = (dominant keywords / total keywords) * 100
-        confidence = (positive_count / max(total, 1)) * 100
-        return 2, confidence  # Positive
-    elif negative_count > positive_count and negative_count > neutral_count:
-        confidence = (negative_count / max(total, 1)) * 100
-        return 0, confidence  # Negative
-    else:
-        confidence = (neutral_count / max(total, 1)) * 100
-        return 1, confidence  # Neutral
+        return None, 0
+
+    if positive_count > negative_count:
+        confidence = (positive_count / total) * 100
+        return 2, confidence
+    if negative_count > positive_count:
+        confidence = (negative_count / total) * 100
+        return 0, confidence
+
+    return 1, 50.0
 
 def predict(text):
     """Smart prediction combining rule-based and model-based approaches"""

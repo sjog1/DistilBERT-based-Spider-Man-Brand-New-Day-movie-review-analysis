@@ -1,30 +1,48 @@
-This project analyzes sentiment in Spider-Man movie reviews using a fine-tuned DistilBERT model. It classifies reviews into three sentiment categories: Negative (0), Neutral (1), and Positive (2).
+# Spider-Man Review Sentiment Analysis
 
-Key Components
+A DistilBERT three-class sentiment classifier for Spider-Man movie reviews.
 
-Scripts
-ingest.py - Loads IMDB dataset, filters for Spider-Man reviews, assigns labels using keyword matching, and creates balanced train/test CSV files
-train.py - Fine-tunes the DistilBERT model on the Spider-Man review dataset
-preprocess.py - Tokenizes and preprocesses data for model training
-predict.py - Makes sentiment predictions on new review text
-predict_smart.py - Enhanced prediction script with additional features
+## Labels
 
-Data
-spiderman_train.csv - Balanced training dataset (~160 reviews)
-spiderman_test.csv - Test dataset (~40 reviews)
-Tokenized datasets in Arrow format for efficient training
+- `0`: Negative
+- `1`: Neutral
+- `2`: Positive
 
-Model
-Pre-trained DistilBERT fine-tuned on Spider-Man reviews
-Outputs: Negative, Neutral, or Positive with confidence scores
-Checkpoints saved at various training stages
+## Setup
 
-Quick Start
-python scripts/ingest.py      # Generate datasets
-python scripts/train.py       # Train the model
-python scripts/predict.py     # Make predictions
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
 
-Sentiment Labels
-Positive (2): full of heart, thrilling, amazing, excellent, etc.
-Negative (0): boring, awful, weak, dull, etc.
-Neutral (1): okay, fine, mixed, average, etc.
+## Run the Pipeline
+
+```powershell
+python scripts/ingest.py
+python scripts/preprocess.py
+python scripts/train.py
+python scripts/predict.py
+python scripts/predict_smart.py
+```
+
+`ingest.py` downloads the StanfordNLP IMDB dataset, filters Spider-Man-related reviews, creates balanced keyword labels, and performs a stratified 80/20 split.
+
+`preprocess.py` tokenizes text with `distilbert-base-uncased` and saves the Hugging Face dataset to `data/tokenized`.
+
+`train.py` fine-tunes DistilBERT or continues training the saved classifier in `models/spiderman_sentiment`.
+
+## Prediction Scripts
+
+- `predict.py` runs model-only inference on three example reviews.
+- `predict_smart.py` checks clear keyword and negation patterns first, then falls back to the neural model.
+
+## Generated Files
+
+- `data/spiderman_train.csv`
+- `data/spiderman_test.csv`
+- `data/tokenized/`
+- `models/spiderman_sentiment/`
+
+The data, virtual environment, and model outputs are generated artifacts and should not be committed to source control.

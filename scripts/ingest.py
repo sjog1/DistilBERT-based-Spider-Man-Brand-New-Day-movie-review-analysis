@@ -2,10 +2,12 @@ from pathlib import Path
 
 from datasets import load_dataset
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 TARGET_TOTAL = 199
 LABELS = [0, 1, 2]
 TRAIN_RATIO = 0.8
+RANDOM_STATE = 42
 
 POSITIVE_WORDS = [
     "great", "fun", "exciting", "amazing", "thrilling", "emotional", "love", "fantastic",
@@ -33,43 +35,52 @@ NEUTRAL_WORDS = [
 
 
 def assign_label(text, original_label):
+    """Assign a three-class label, prioritizing explicit neutral/negated phrases."""
     text = text.lower()
 
-    if any(phrase in text for phrase in [
-        "full of heart", "thrilling", "funny", "love", "fantastic", "great",
-        "amazing", "exciting", "emotional", "memorable", "excellent", "epic"
-    ]):
-        return 2
-
-    if any(phrase in text for phrase in [
-        "boring", "dragged too long", "awful", "terrible", "bad", "weak", "dull",
-        "slow", "confusing", "predictable", "messy", "overlong", "painful"
-    ]):
-        return 0
-
-    if any(phrase in text for phrase in [
-        "not bad", "not amazing", "okay", "fine", "mixed", "decent", "average",
-        "alright", "so-so", "passable", "mid", "fair", "balanced"
-    ]):
+    if any(phrase in text for phrase in (
+        "not bad", "not amazing", "not great", "not terrible",
+        "okay", "fine", "mixed", "decent", "average", "alright",
+        "so-so", "passable", "mid", "fair", "balanced"
+    )):
         return 1
 
+    positive_matches = sum(phrase in text for phrase in POSITIVE_WORDS)
+    negative_matches = sum(phrase in text for phrase in NEGATIVE_WORDS)
+
+    if negative_matches > 0 and positive_matches > 0:
+        return 2 if positive_matches > negative_matches else 0
+    if positive_matches > 0:
+        return 2
+    if negative_matches > 0:
+        return 0
+
+    # The original IMDB score is the safest available fallback for unclassified text.
+    if original_label is not None:
+        return 2 if original_label == 1 else 0
     return 1
 
 
 def build_balanced_sample(df, target_total):
     base_count = target_total // len(LABELS)
     remainder = target_total % len(LABELS)
-    label_targets = {label: base_count + (1 if idx < remainder else 0) for idx, label in enumerate(LABELS)}
+    label_targets = {
+        label: base_count + (1 if idx < remainder else 0)
+        for idx, label in enumerate(LABELS)
+    }
 
     frames = []
     for label in LABELS:
-        label_df = df[df['label'] == label].copy()
+        label_df = df[df["label"] == label].copy()
         if label_df.empty:
-            raise ValueError(f"No matching rows found for label {label}. Need more Spider-Man reviews for that class.")
+            raise ValueError(
+                f"No matching rows found for label {label}. "
+                "The source dataset needs more Spider-Man-related reviews."
+            )
 
         target_per_label = label_targets[label]
         if len(label_df) >= target_per_label:
-            sample = label_df.sample(n=target_per_label, random_state=42)
+            sample = label_df.sample(n=target_per_label, random_state=RANDOM_STATE)
         else:
             repeat_count = (target_per_label // len(label_df)) + 1
             sample = pd.concat([label_df] * repeat_count, ignore_index=True).head(target_per_label)
@@ -77,37 +88,40 @@ def build_balanced_sample(df, target_total):
         frames.append(sample)
 
     balanced = pd.concat(frames, ignore_index=True)
-    balanced = balanced.sample(frac=1, random_state=42).reset_index(drop=True)
-    return balanced
+    return balanced.sample(frac=1, random_state=RANDOM_STATE).reset_index(drop=True)
 
 
 dataset = load_dataset("stanfordnlp/imdb")
-combined = pd.concat([pd.DataFrame(dataset['train']), pd.DataFrame(dataset['test'])], ignore_index=True)
-combined['label'] = combined.apply(lambda row: assign_label(row['text'], row['label']), axis=1)
-combined = combined[combined['text'].str.contains("spider", case=False, na=False)].copy()
-combined = combined[combined['label'].isin(LABELS)].copy()
+combined = pd.concat(
+    [pd.DataFrame(dataset["train"]), pd.DataFrame(dataset["test"])],
+    ignore_index=True,
+)
+combined["label"] = combined.apply(
+    lambda row: assign_label(row["text"], row["label"]), axis=1
+)
+combined = combined[
+    combined["text"].str.contains("spider", case=False, na=False)
+].copy()
+combined = combined[combined["label"].isin(LABELS)].copy()
 
 if len(combined) < TARGET_TOTAL:
     print(f"Only {len(combined)} Spider-Man-related rows found. Using all available rows instead.")
-    target_total = len(combined)
-else:
-    target_total = TARGET_TOTAL
+target_total = min(TARGET_TOTAL, len(combined))
 
 balanced = build_balanced_sample(combined, target_total)
-train_size = int(target_total * TRAIN_RATIO)
-if train_size == 0:
-    train_size = 1
-if train_size >= len(balanced):
-    train_size = len(balanced) - 1
-
-test_size = len(balanced) - train_size
-train_df = balanced.iloc[:train_size].copy().reset_index(drop=True)
-test_df = balanced.iloc[train_size:].copy().reset_index(drop=True)
+train_df, test_df = train_test_split(
+    balanced,
+    train_size=TRAIN_RATIO,
+    random_state=RANDOM_STATE,
+    stratify=balanced["label"],
+)
+train_df = train_df.reset_index(drop=True)
+test_df = test_df.reset_index(drop=True)
 
 Path("data").mkdir(exist_ok=True)
 train_df.to_csv("data/spiderman_train.csv", index=False)
 test_df.to_csv("data/spiderman_test.csv", index=False)
 
 print(f"Saved {len(train_df)} training rows and {len(test_df)} test rows.")
-print(train_df['label'].value_counts().sort_index().to_dict())
-print(test_df['label'].value_counts().sort_index().to_dict())
+print(train_df["label"].value_counts().sort_index().to_dict())
+print(test_df["label"].value_counts().sort_index().to_dict())
